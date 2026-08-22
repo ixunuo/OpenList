@@ -255,10 +255,14 @@ func (d *S3) Get(ctx context.Context, path string) (model.Obj, error) {
 	if err == nil {
 		// Object exists as a file
 		fileName := stdpath.Base(path)
+		modified := time.Time{}
+		if headOutput.LastModified != nil {
+			modified = *headOutput.LastModified
+		}
 		return &model.Object{
 			Name:     fileName,
-			Size:     *headOutput.ContentLength,
-			Modified: *headOutput.LastModified,
+			Size:     aws.Int64Value(headOutput.ContentLength),
+			Modified: modified,
 			Path:     path,
 		}, nil
 	}

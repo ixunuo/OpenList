@@ -146,7 +146,7 @@ func (d *S3) listV1(dirPath string, args model.ListArgs) ([]model.Obj, error) {
 				Path:     path.Join(dirPath, name),
 				Name:     name,
 				Size:     *object.Size,
-				Modified: *object.LastModified,
+				Modified: aws.TimeValue(object.LastModified),
 			}
 			files = append(files, &file)
 		}
@@ -201,7 +201,7 @@ func (d *S3) listV2(dirPath string, args model.ListArgs) ([]model.Obj, error) {
 				Path:     path.Join(dirPath, name),
 				Name:     name,
 				Size:     *object.Size,
-				Modified: *object.LastModified,
+				Modified: aws.TimeValue(object.LastModified),
 			}
 			files = append(files, &file)
 		}
