@@ -20,14 +20,14 @@ import (
 // The AWS SDK uploader cannot use its Concurrency setting when Body is only an
 // io.Reader (which is the case for an OpenList WebDAV request): it must first
 // serialize the entire stream. These bounds keep a streaming producer while
-// allowing Telegram parts to overlap. Six 32 MiB buffers are independent of
+// allowing Telegram parts to overlap. Four 32 MiB buffers are independent of
 // object size and stay below the service's 256 MiB request-memory budget.
 const (
 	// 32 MiB parts keep several Telegram uploads supplied without waiting for
-	// a whole 64 MiB read from a WebDAV client. Six buffers remain below the
+	// a whole 64 MiB read from a WebDAV client. Four buffers remain below the
 	// 256 MiB request-memory bound.
 	streamMultipartPartSize = int64(32 << 20)
-	streamMultipartWorkers  = 6
+	streamMultipartWorkers  = 4
 )
 
 type streamUploadWork struct {
