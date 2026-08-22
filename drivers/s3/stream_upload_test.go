@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -58,16 +59,26 @@ func TestPutStreamingMultipartIsBoundedAndCompletes(t *testing.T) {
 	var mu sync.Mutex
 	var sizes []int
 	var uploadIDs []string
+	var active, maxActive atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodPost && r.URL.Query().Has("uploads"):
 			w.Header().Set("Content-Type", "application/xml")
 			_, _ = io.WriteString(w, `<InitiateMultipartUploadResult><UploadId>stream-test</UploadId></InitiateMultipartUploadResult>`)
 		case r.Method == http.MethodPut && r.URL.Query().Get("uploadId") == "stream-test":
+			current := active.Add(1)
+			for {
+				old := maxActive.Load()
+				if current <= old || maxActive.CompareAndSwap(old, current) {
+					break
+				}
+			}
+			defer active.Add(-1)
 			body, err := io.ReadAll(r.Body)
 			if err != nil {
 				t.Errorf("read part: %v", err)
 			}
+			time.Sleep(25 * time.Millisecond)
 			mu.Lock()
 			sizes = append(sizes, len(body))
 			uploadIDs = append(uploadIDs, r.URL.Query().Get("uploadId"))
@@ -109,5 +120,8 @@ func TestPutStreamingMultipartIsBoundedAndCompletes(t *testing.T) {
 	}
 	if len(ids) != len(want) {
 		t.Fatalf("upload IDs=%v, want %d parts", ids, len(want))
+	}
+	if got := maxActive.Load(); got > int32(streamMultipartWorkers) {
+		t.Fatalf("max concurrent parts=%d, want <=%d", got, streamMultipartWorkers)
 	}
 }
