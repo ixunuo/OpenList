@@ -20,7 +20,6 @@ import (
 	"github.com/aws/aws-sdk-go/aws/awserr"
 	"github.com/aws/aws-sdk-go/aws/session"
 	"github.com/aws/aws-sdk-go/service/s3"
-	"github.com/aws/aws-sdk-go/service/s3/s3manager"
 	"github.com/pkg/errors"
 	log "github.com/sirupsen/logrus"
 )
@@ -197,24 +196,13 @@ func (d *S3) Remove(ctx context.Context, obj model.Obj) error {
 }
 
 func (d *S3) Put(ctx context.Context, dstDir model.Obj, s model.FileStreamer, up driver.UpdateProgress) error {
-	uploader := s3manager.NewUploader(d.Session)
-	if s.GetSize() > s3manager.MaxUploadParts*s3manager.DefaultUploadPartSize {
-		uploader.PartSize = s.GetSize() / (s3manager.MaxUploadParts - 1)
-	}
-	key := getKey(stdpath.Join(dstDir.GetPath(), s.GetName()), false)
-	contentType := s.GetMimetype()
-	log.Debugln("key:", key)
-	input := &s3manager.UploadInput{
-		Bucket: &d.Bucket,
-		Key:    &key,
-		Body: driver.NewLimitedUploadStream(ctx, &driver.ReaderUpdatingProgress{
-			Reader:         s,
-			UpdateProgress: up,
-		}),
-		ContentType: &contentType,
-	}
-	_, err := uploader.UploadWithContext(ctx, input)
-	return err
+	// WebDAV request streams may report zero even when the body is chunked. The
+	// AWS SDK's normal uploader serializes those readers, so route every stream
+	// through the bounded multipart path; it stops at EOF and uses only a fixed
+	// number of part buffers. Empty objects are outside this storage's upload
+	// contract and are rejected by the multipart backend.
+	return d.putStreamingMultipart(ctx, dstDir, s, up)
+
 }
 
 func (d *S3) GetDirectUploadTools() []string {
