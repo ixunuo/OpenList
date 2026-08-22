@@ -125,3 +125,26 @@ func TestPutStreamingMultipartIsBoundedAndCompletes(t *testing.T) {
 		t.Fatalf("max concurrent parts=%d, want <=%d", got, streamMultipartWorkers)
 	}
 }
+
+func TestStreamMultipartSettingsBoundsOverrides(t *testing.T) {
+	t.Setenv("OPENLIST_STREAM_MULTIPART_PART_MIB", "64")
+	t.Setenv("OPENLIST_STREAM_MULTIPART_WORKERS", "8")
+	partSize, workers := streamMultipartSettings()
+	if partSize != 64<<20 || workers != 3 {
+		t.Fatalf("override settings=(%d,%d), want (%d,3)", partSize, workers, 64<<20)
+	}
+
+	t.Setenv("OPENLIST_STREAM_MULTIPART_PART_MIB", "1")
+	t.Setenv("OPENLIST_STREAM_MULTIPART_WORKERS", "99")
+	partSize, workers = streamMultipartSettings()
+	if partSize != 5<<20 || workers != 8 {
+		t.Fatalf("lower/upper bounds=(%d,%d), want (%d,8)", partSize, workers, 5<<20)
+	}
+
+	t.Setenv("OPENLIST_STREAM_MULTIPART_PART_MIB", "64")
+	t.Setenv("OPENLIST_STREAM_MULTIPART_WORKERS", "8")
+	partSize, workers = streamMultipartSettings()
+	if partSize != 64<<20 || workers != 3 {
+		t.Fatalf("memory cap=(%d,%d), want (%d,3)", partSize, workers, 64<<20)
+	}
+}
